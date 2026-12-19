@@ -33,6 +33,9 @@ func GetEtype(id int32) (etype.EType, error) {
 	case etypeID.RC4_HMAC:
 		var et RC4HMAC
 		return et, nil
+	case etypeID.RC4_HMAC_EXP:
+		var et RC4HMACEXP
+		return et, nil
 	case etypeID.DES_CBC_MD5:
 		var et DesCbcMd5
 		return et, nil
