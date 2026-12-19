@@ -40,11 +40,10 @@ func EncryptMessage(key, data []byte, usage uint32, export bool, e etype.EType) 
 	if err != nil {
 		return []byte{}, fmt.Errorf("error generating confounder: %v", err)
 	}
-	k1 := key
-	k2 := HMAC(k1, UsageToMSMsgType(usage))
+	k1, k2 := deriveKey1(key, usage, export)
 	toenc := append(confounder, data...)
 	chksum := HMAC(k2, toenc)
-	k3 := HMAC(k2, chksum)
+	k3 := HMAC(k1, chksum)
 
 	ed, err := EncryptData(k3, toenc, e)
 	if err != nil {
