@@ -20,6 +20,7 @@ type Settings struct {
 	logger                  *log.Logger
 	dialer                  KDCDialer
 	anyServiceClassSPN      bool
+	clock                   func() time.Time
 }
 
 // jsonSettings is used when marshaling the Settings details to JSON format.
@@ -105,6 +106,26 @@ func (s *Settings) Dialer() KDCDialer {
 		return s.dialer
 	}
 	return &net.Dialer{Timeout: 5 * time.Minute}
+}
+
+// Clock used to configure the client with the source of the current time. It dates
+// the AS / TGS requests, the PA-ENC-TIMESTAMP and the TGS authenticator, and is the
+// reference for the KDC reply clock skew check and the ticket and session validity.
+// Use it when the KDC clock differs from the local one.
+//
+// s := NewSettings(Clock(func() time.Time { return time.Now().Add(offset) }))
+func Clock(now func() time.Time) func(*Settings) {
+	return func(s *Settings) {
+		s.clock = now
+	}
+}
+
+// Now returns the current time (UTC) of the configured clock, time.Now without one.
+func (s *Settings) Now() time.Time {
+	if s.clock != nil {
+		return s.clock().UTC()
+	}
+	return time.Now().UTC()
 }
 
 // Log will write to the service's logger if it is configured.

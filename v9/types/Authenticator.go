@@ -31,11 +31,16 @@ type Authenticator struct {
 
 // NewAuthenticator creates a new Authenticator.
 func NewAuthenticator(realm string, cname PrincipalName) (Authenticator, error) {
+	return NewAuthenticatorAt(time.Now().UTC(), realm, cname)
+}
+
+// NewAuthenticatorAt creates a new Authenticator with the ctime and cusec of now.
+func NewAuthenticatorAt(now time.Time, realm string, cname PrincipalName) (Authenticator, error) {
 	seq, err := rand.Int(rand.Reader, big.NewInt(math.MaxUint32))
 	if err != nil {
 		return Authenticator{}, err
 	}
-	t := time.Now().UTC()
+	t := now.UTC()
 	return Authenticator{
 		AVNO:      iana.PVNO,
 		CRealm:    realm,

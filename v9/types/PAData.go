@@ -43,7 +43,12 @@ func (pas *PADataSequence) Contains(patype int32) bool {
 
 // GetPAEncTSEncAsnMarshalled returns the bytes of a PAEncTSEnc.
 func GetPAEncTSEncAsnMarshalled() ([]byte, error) {
-	t := time.Now().UTC()
+	return GetPAEncTSEncAsnMarshalledAt(time.Now().UTC())
+}
+
+// GetPAEncTSEncAsnMarshalledAt returns the bytes of a PAEncTSEnc carrying now.
+func GetPAEncTSEncAsnMarshalledAt(now time.Time) ([]byte, error) {
+	t := now.UTC()
 	p := PAEncTSEnc{
 		PATimestamp: t,
 		PAUSec:      int((t.UnixNano() / int64(time.Microsecond)) - (t.Unix() * 1e6)),

@@ -101,10 +101,11 @@ func (c *Cache) RemoveEntry(spn string) {
 func (cl *Client) GetCachedTicket(spn string) (messages.Ticket, types.EncryptionKey, bool) {
 	if e, ok := cl.getCacheEntry(spn); ok {
 		//If within time window of ticket return it
-		if time.Now().UTC().After(e.StartTime) && time.Now().UTC().Before(e.EndTime) {
+		now := cl.settings.Now()
+		if now.After(e.StartTime) && now.Before(e.EndTime) {
 			cl.Log("ticket received from cache for %s", spn)
 			return e.Ticket, e.SessionKey, true
-		} else if time.Now().UTC().Before(e.RenewTill) {
+		} else if now.Before(e.RenewTill) {
 			e, err := cl.renewTicket(e)
 			if err != nil {
 				return e.Ticket, e.SessionKey, false

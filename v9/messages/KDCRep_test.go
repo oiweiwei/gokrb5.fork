@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oiweiwei/gokrb5.fork/v9/config"
 	"github.com/oiweiwei/gokrb5.fork/v9/credentials"
 	"github.com/oiweiwei/gokrb5.fork/v9/iana"
 	"github.com/oiweiwei/gokrb5.fork/v9/iana/etypeID"
@@ -14,6 +15,7 @@ import (
 	"github.com/oiweiwei/gokrb5.fork/v9/iana/patype"
 	"github.com/oiweiwei/gokrb5.fork/v9/keytab"
 	"github.com/oiweiwei/gokrb5.fork/v9/test/testdata"
+	"github.com/oiweiwei/gokrb5.fork/v9/types"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -348,4 +350,33 @@ func TestUnmarshalASRepDecodeAndDecrypt_withPassword(t *testing.T) {
 	assert.Equal(t, testRealm, asRep.DecryptedEncPart.SRealm, "Service realm not as expected")
 	assert.Equal(t, nametype.KRB_NT_SRV_INST, asRep.DecryptedEncPart.SName.NameType, "Name type for AS_REP not as expected")
 	assert.Equal(t, []string{"krbtgt", testRealm}, asRep.DecryptedEncPart.SName.NameString, "Service name string not as expected")
+}
+
+func TestTGSRepVerifyAt(t *testing.T) {
+	t.Parallel()
+	pinned := time.Date(2021, 12, 20, 10, 0, 0, 0, time.UTC)
+	cname := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, testUser)
+	req := TGSReq{KDCReqFields{ReqBody: KDCReqBody{CName: cname, Realm: testRealm, Nonce: 42}}}
+	rep := TGSRep{KDCRepFields{CName: cname, Ticket: Ticket{Realm: testRealm},
+		DecryptedEncPart: EncKDCRepPart{Nonce: 42, SRealm: testRealm, AuthTime: pinned, StartTime: pinned}}}
+	cfg := config.New()
+	for _, tc := range []struct {
+		name string
+		now  time.Time
+		ok   bool
+	}{
+		{"kdc-clock", pinned, true},
+		{"within-skew", pinned.Add(cfg.LibDefaults.Clockskew - time.Second), true},
+		{"behind-skew", pinned.Add(-cfg.LibDefaults.Clockskew - time.Second), false},
+		{"local-clock", time.Now().UTC(), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if ok, err := rep.VerifyAt(tc.now, cfg, req); ok != tc.ok {
+				t.Errorf("VerifyAt(%v) = %v, %v; want %v", tc.now, ok, err, tc.ok)
+			}
+		})
+	}
+	if ok, _ := rep.Verify(cfg, req); ok {
+		t.Error("Verify with the local clock accepted a 2021 reply")
+	}
 }

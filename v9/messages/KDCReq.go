@@ -85,29 +85,44 @@ type KDCReqBody struct {
 
 // NewASReqForTGT generates a new KRB_AS_REQ struct for a TGT request.
 func NewASReqForTGT(realm string, c *config.Config, cname types.PrincipalName) (ASReq, error) {
+	return NewASReqForTGTAt(time.Now().UTC(), realm, c, cname)
+}
+
+// NewASReqForTGTAt generates a new KRB_AS_REQ struct for a TGT request with the times based on now.
+func NewASReqForTGTAt(now time.Time, realm string, c *config.Config, cname types.PrincipalName) (ASReq, error) {
 	sname := types.PrincipalName{
 		NameType:   nametype.KRB_NT_SRV_INST,
 		NameString: []string{"krbtgt", realm},
 	}
-	return NewASReq(realm, c, cname, sname)
+	return NewASReqAt(now, realm, c, cname, sname)
 }
 
 // NewASReqForChgPasswd generates a new KRB_AS_REQ struct for a change password request.
 func NewASReqForChgPasswd(realm string, c *config.Config, cname types.PrincipalName) (ASReq, error) {
+	return NewASReqForChgPasswdAt(time.Now().UTC(), realm, c, cname)
+}
+
+// NewASReqForChgPasswdAt generates a new KRB_AS_REQ struct for a change password request with the times based on now.
+func NewASReqForChgPasswdAt(now time.Time, realm string, c *config.Config, cname types.PrincipalName) (ASReq, error) {
 	sname := types.PrincipalName{
 		NameType:   nametype.KRB_NT_PRINCIPAL,
 		NameString: []string{"kadmin", "changepw"},
 	}
-	return NewASReq(realm, c, cname, sname)
+	return NewASReqAt(now, realm, c, cname, sname)
 }
 
 // NewASReq generates a new KRB_AS_REQ struct for a given SNAME.
 func NewASReq(realm string, c *config.Config, cname, sname types.PrincipalName) (ASReq, error) {
+	return NewASReqAt(time.Now().UTC(), realm, c, cname, sname)
+}
+
+// NewASReqAt generates a new KRB_AS_REQ struct for a given SNAME with the till and rtime based on now.
+func NewASReqAt(now time.Time, realm string, c *config.Config, cname, sname types.PrincipalName) (ASReq, error) {
 	nonce, err := rand.Int(rand.Reader, big.NewInt(math.MaxInt32))
 	if err != nil {
 		return ASReq{}, err
 	}
-	t := time.Now().UTC()
+	t := now.UTC()
 	// Copy the default options to make this thread safe
 	kopts := types.NewKrbFlags()
 	copy(kopts.Bytes, c.LibDefaults.KDCDefaultOptions.Bytes)
@@ -155,33 +170,43 @@ func NewASReq(realm string, c *config.Config, cname, sname types.PrincipalName) 
 
 // NewTGSReq generates a new KRB_TGS_REQ struct.
 func NewTGSReq(cname types.PrincipalName, kdcRealm string, c *config.Config, tgt Ticket, sessionKey types.EncryptionKey, sname types.PrincipalName, renewal bool) (TGSReq, error) {
-	a, err := tgsReq(cname, sname, kdcRealm, renewal, c)
+	return NewTGSReqAt(time.Now().UTC(), cname, kdcRealm, c, tgt, sessionKey, sname, renewal)
+}
+
+// NewTGSReqAt generates a new KRB_TGS_REQ struct with the till, rtime and authenticator time based on now.
+func NewTGSReqAt(now time.Time, cname types.PrincipalName, kdcRealm string, c *config.Config, tgt Ticket, sessionKey types.EncryptionKey, sname types.PrincipalName, renewal bool) (TGSReq, error) {
+	a, err := tgsReq(now, cname, sname, kdcRealm, renewal, c)
 	if err != nil {
 		return a, err
 	}
-	err = a.setPAData(tgt, sessionKey)
+	err = a.setPAData(now, tgt, sessionKey)
 	return a, err
 }
 
 // NewUser2UserTGSReq returns a TGS-REQ suitable for user-to-user authentication (https://tools.ietf.org/html/rfc4120#section-3.7)
 func NewUser2UserTGSReq(cname types.PrincipalName, kdcRealm string, c *config.Config, clientTGT Ticket, sessionKey types.EncryptionKey, sname types.PrincipalName, renewal bool, verifyingTGT Ticket) (TGSReq, error) {
-	a, err := tgsReq(cname, sname, kdcRealm, renewal, c)
+	return NewUser2UserTGSReqAt(time.Now().UTC(), cname, kdcRealm, c, clientTGT, sessionKey, sname, renewal, verifyingTGT)
+}
+
+// NewUser2UserTGSReqAt returns a user-to-user TGS-REQ with the times based on now.
+func NewUser2UserTGSReqAt(now time.Time, cname types.PrincipalName, kdcRealm string, c *config.Config, clientTGT Ticket, sessionKey types.EncryptionKey, sname types.PrincipalName, renewal bool, verifyingTGT Ticket) (TGSReq, error) {
+	a, err := tgsReq(now, cname, sname, kdcRealm, renewal, c)
 	if err != nil {
 		return a, err
 	}
 	a.ReqBody.AdditionalTickets = []Ticket{verifyingTGT}
 	types.SetFlag(&a.ReqBody.KDCOptions, flags.EncTktInSkey)
-	err = a.setPAData(clientTGT, sessionKey)
+	err = a.setPAData(now, clientTGT, sessionKey)
 	return a, err
 }
 
 // tgsReq populates the fields for a TGS_REQ
-func tgsReq(cname, sname types.PrincipalName, kdcRealm string, renewal bool, c *config.Config) (TGSReq, error) {
+func tgsReq(now time.Time, cname, sname types.PrincipalName, kdcRealm string, renewal bool, c *config.Config) (TGSReq, error) {
 	nonce, err := rand.Int(rand.Reader, big.NewInt(math.MaxInt32))
 	if err != nil {
 		return TGSReq{}, err
 	}
-	t := time.Now().UTC()
+	t := now.UTC()
 	k := KDCReqFields{
 		PVNO:    iana.PVNO,
 		MsgType: msgtype.KRB_TGS_REQ,
@@ -226,7 +251,7 @@ func tgsReq(cname, sname types.PrincipalName, kdcRealm string, renewal bool, c *
 	}, nil
 }
 
-func (k *TGSReq) setPAData(tgt Ticket, sessionKey types.EncryptionKey) error {
+func (k *TGSReq) setPAData(now time.Time, tgt Ticket, sessionKey types.EncryptionKey) error {
 	// Marshal the request and calculate checksum
 	b, err := k.ReqBody.Marshal()
 	if err != nil {
@@ -243,7 +268,7 @@ func (k *TGSReq) setPAData(tgt Ticket, sessionKey types.EncryptionKey) error {
 
 	// Form PAData for TGS_REQ
 	// Create authenticator
-	auth, err := types.NewAuthenticator(tgt.Realm, k.ReqBody.CName)
+	auth, err := types.NewAuthenticatorAt(now, tgt.Realm, k.ReqBody.CName)
 	if err != nil {
 		return krberror.Errorf(err, krberror.KRBMsgError, "error generating new authenticator")
 	}
