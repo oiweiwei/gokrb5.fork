@@ -11,6 +11,7 @@ const (
 	ADMandatoryTicketExtensions   int32 = 6
 	ADInTicketExtensions          int32 = 7
 	ADMandatoryForKDC             int32 = 8
+	ADInitialVerifiedCAs          int32 = 9 // RFC 4556 AD-INITIAL-VERIFIED-CAS
 	OSFDCE                        int32 = 64
 	SESAME                        int32 = 65
 	ADOSFDCEPKICertID             int32 = 66
@@ -19,5 +20,6 @@ const (
 	ADFXFastUsed                  int32 = 72
 	ADWin2KPAC                    int32 = 128
 	ADEtypeNegotiation            int32 = 129
-	//Reserved values                   9-63
+	ADPKU2UClientName             int32 = 143 // draft-zhu-pku2u ad-pku2u-client-name
+	//Reserved values                   10-63
 )
