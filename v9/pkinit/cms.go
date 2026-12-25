@@ -229,7 +229,7 @@ func SignData(contentType asn1.ObjectIdentifier, content []byte, cert *x509.Cert
 	return NewContentInfo(OIDSignedData, sdb)
 }
 
-// Unmarshal a DER ContentInfo carrying a SignedData into sd. The parse uses cryptobyte:
+// Unmarshal a DER ContentInfo carrying a SignedData, or a bare SignedData, into sd. The parse uses cryptobyte:
 // gofork asn1 matches a RawValue field regardless of its tag, so the optional [0] / [1]
 // RawValues cannot be decoded by struct tags.
 func (sd *SignedData) Unmarshal(b []byte) error {
@@ -239,18 +239,40 @@ func (sd *SignedData) Unmarshal(b []byte) error {
 	return nil
 }
 
-func (sd *SignedData) unmarshal(b []byte) error {
+// IsBareSignedData reports whether b is a SignedData without the ContentInfo wrapper:
+// Windows PKU2U sends signedAuthPack so (a SEQUENCE starting with the CMS version).
+func IsBareSignedData(b []byte) bool {
 	in := cryptobyte.String(b)
-	var ci, content, body cryptobyte.String
+	var seq cryptobyte.String
+	return in.ReadASN1(&seq, cbasn1.SEQUENCE) && seq.PeekASN1Tag(cbasn1.INTEGER)
+}
+
+// SignedDataContent returns the DER SignedData inside a ContentInfo (b as is if bare).
+func SignedDataContent(b []byte) ([]byte, error) {
+	if IsBareSignedData(b) {
+		return b, nil
+	}
+	in := cryptobyte.String(b)
+	var ci, content cryptobyte.String
 	var ct stdasn1.ObjectIdentifier
 	if !in.ReadASN1(&ci, cbasn1.SEQUENCE) || !in.Empty() ||
 		!ci.ReadASN1ObjectIdentifier(&ct) ||
 		!ci.ReadASN1(&content, cbasn1.Tag(0).Constructed().ContextSpecific()) || !ci.Empty() {
-		return errors.New("malformed ContentInfo")
+		return nil, errors.New("malformed ContentInfo")
 	}
 	if !ct.Equal(stdasn1.ObjectIdentifier(OIDSignedData)) {
-		return fmt.Errorf("ContentInfo content type %v is not signedData", ct)
+		return nil, fmt.Errorf("ContentInfo content type %v is not signedData", ct)
 	}
+	return content, nil
+}
+
+func (sd *SignedData) unmarshal(b []byte) error {
+	inner, err := SignedDataContent(b)
+	if err != nil {
+		return err
+	}
+	content := cryptobyte.String(inner)
+	var body cryptobyte.String
 	if !content.ReadASN1(&body, cbasn1.SEQUENCE) || !content.Empty() {
 		return errors.New("malformed SignedData")
 	}
@@ -265,7 +287,6 @@ func (sd *SignedData) unmarshal(b []byte) error {
 	if _, err := asn1.Unmarshal(encap, &sd.EncapContentInfo); err != nil {
 		return err
 	}
-	var err error
 	if sd.Certificates, err = readOptionalRaw(&body, 0); err != nil {
 		return err
 	}

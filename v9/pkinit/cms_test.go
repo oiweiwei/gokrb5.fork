@@ -10,6 +10,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/hex"
 	"math/big"
+	"os"
 	"testing"
 	"time"
 
@@ -183,4 +184,53 @@ func TestVerifySignedData_OpenSSL(t *testing.T) {
 	}
 	assert.Equal(t, "ossl", signer.Subject.CommonName)
 	assert.Equal(t, []byte{0x30, 0x03, 0x02, 0x01, 0x07}, content)
+}
+
+// Windows 10 (19044) PKU2U puts a bare SignedData, no ContentInfo, into
+// PA-PK-AS-REQ signedAuthPack. Parse-only: the vector's names were replaced with
+// strings of equal length, so the signature and the certificate signature no longer verify.
+func TestSignedData_BareWindowsPKU2U(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile("testdata/pku2u-windows10-signedauthpack.der")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assert.True(t, IsBareSignedData(b))
+	var sd SignedData
+	if err := sd.Unmarshal(b); err != nil {
+		t.Fatal(err)
+	}
+	assert.Equal(t, 3, sd.Version)
+	assert.True(t, sd.EncapContentInfo.EContentType.Equal(OIDPKInitAuthData))
+	assert.Len(t, sd.SignerInfos, 1)
+	certs, err := sd.Certs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	assert.Len(t, certs, 1)
+}
+
+func TestVerifySignedData_Bare(t *testing.T) {
+	t.Parallel()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert := testCert(t, key, "signer", 9)
+	content := []byte{0x30, 0x03, 0x02, 0x01, 0x07}
+	ci, err := SignData(OIDPKInitAuthData, content, cert, nil, key, crypto.SHA1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assert.False(t, IsBareSignedData(ci))
+	bare, err := SignedDataContent(ci)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assert.True(t, IsBareSignedData(bare))
+	_, got, err := VerifySignedData(bare, OIDPKInitAuthData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assert.Equal(t, content, got)
 }
