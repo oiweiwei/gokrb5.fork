@@ -1,11 +1,12 @@
 package rfc3962
 
 import (
+	"crypto/pbkdf2"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"math"
 
-	"github.com/jcmturner/gofork/x/crypto/pbkdf2"
 	"github.com/oiweiwei/gokrb5.fork/v9/crypto/etype"
 )
 
@@ -23,13 +24,26 @@ func StringToKey(secret, salt, s2kparams string, e etype.EType) ([]byte, error) 
 }
 
 // StringToPBKDF2 generates an encryption key from a pass phrase and salt string using the PBKDF2 function from PKCS #5 v2.0
+// It returns nil if the key cannot be derived; StringToKeyIter reports the error.
 func StringToPBKDF2(secret, salt string, iterations int64, e etype.EType) []byte {
-	return pbkdf2.Key64([]byte(secret), []byte(salt), iterations, int64(e.GetKeyByteSize()), e.GetHashFunc())
+	k, _ := stringToPBKDF2(secret, salt, iterations, e)
+	return k
+}
+
+func stringToPBKDF2(secret, salt string, iterations int64, e etype.EType) ([]byte, error) {
+	if iterations < 1 || uint64(iterations) > math.MaxInt {
+		return nil, errors.New("invalid PBKDF2 iteration count")
+	}
+	return pbkdf2.Key(e.GetHashFunc(), secret, []byte(salt), int(iterations), e.GetKeyByteSize())
 }
 
 // StringToKeyIter returns a key derived from the string provided according to the definition in RFC 3961.
 func StringToKeyIter(secret, salt string, iterations int64, e etype.EType) ([]byte, error) {
-	tkey := e.RandomToKey(StringToPBKDF2(secret, salt, iterations, e))
+	k, err := stringToPBKDF2(secret, salt, iterations, e)
+	if err != nil {
+		return nil, err
+	}
+	tkey := e.RandomToKey(k)
 	return e.DeriveKey(tkey, []byte("kerberos"))
 }
 

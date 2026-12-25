@@ -4,8 +4,8 @@ import (
 	"encoding/hex"
 	"testing"
 
-	"github.com/oiweiwei/gokrb5.fork/v9/test/testdata"
 	"github.com/jcmturner/rpc/v2/mstypes"
+	"github.com/oiweiwei/gokrb5.fork/v9/test/testdata"
 	"github.com/stretchr/testify/assert"
 )
 

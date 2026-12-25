@@ -1,8 +1,8 @@
 module github.com/oiweiwei/gokrb5.fork/v9
 
-go 1.23
+go 1.27.0
 
-toolchain go1.23.5
+toolchain go1.27.5
 
 require (
 	github.com/gorilla/sessions v1.4.0

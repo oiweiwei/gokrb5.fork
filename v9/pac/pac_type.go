@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"log"
 
+	"github.com/jcmturner/rpc/v2/mstypes"
 	"github.com/oiweiwei/gokrb5.fork/v9/crypto"
 	"github.com/oiweiwei/gokrb5.fork/v9/iana/keyusage"
 	"github.com/oiweiwei/gokrb5.fork/v9/types"
-	"github.com/jcmturner/rpc/v2/mstypes"
 )
 
 const (

@@ -3,8 +3,8 @@ package pac
 import (
 	"bytes"
 
-	"github.com/oiweiwei/gokrb5.fork/v9/iana/chksumtype"
 	"github.com/jcmturner/rpc/v2/mstypes"
+	"github.com/oiweiwei/gokrb5.fork/v9/iana/chksumtype"
 )
 
 /*
