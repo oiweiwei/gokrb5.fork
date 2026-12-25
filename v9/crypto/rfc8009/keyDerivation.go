@@ -2,13 +2,13 @@ package rfc8009
 
 import (
 	"crypto/hmac"
+	"crypto/pbkdf2"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
 
 	"github.com/oiweiwei/gokrb5.fork/v9/crypto/etype"
 	"github.com/oiweiwei/gokrb5.fork/v9/iana/etypeID"
-	"golang.org/x/crypto/pbkdf2"
 )
 
 const (
@@ -74,17 +74,27 @@ func StringToKey(secret, salt, s2kparams string, e etype.EType) ([]byte, error) 
 
 // StringToKeyIter returns a key derived from the string provided according to the definition in RFC 8009.
 func StringToKeyIter(secret, salt string, iterations int, e etype.EType) ([]byte, error) {
-	tkey := e.RandomToKey(StringToPBKDF2(secret, salt, iterations, e))
+	k, err := stringToPBKDF2(secret, salt, iterations, e)
+	if err != nil {
+		return nil, err
+	}
+	tkey := e.RandomToKey(k)
 	return e.DeriveKey(tkey, []byte("kerberos"))
 }
 
 // StringToPBKDF2 generates an encryption key from a pass phrase and salt string using the PBKDF2 function from PKCS #5 v2.0
+// It returns nil if the key cannot be derived; StringToKeyIter reports the error.
 func StringToPBKDF2(secret, salt string, iterations int, e etype.EType) []byte {
+	k, _ := stringToPBKDF2(secret, salt, iterations, e)
+	return k
+}
+
+func stringToPBKDF2(secret, salt string, iterations int, e etype.EType) ([]byte, error) {
 	kl := e.GetKeyByteSize()
 	if e.GetETypeID() == etypeID.AES256_CTS_HMAC_SHA384_192 {
 		kl = 32
 	}
-	return pbkdf2.Key([]byte(secret), []byte(salt), iterations, kl, e.GetHashFunc())
+	return pbkdf2.Key(e.GetHashFunc(), secret, []byte(salt), iterations, kl)
 }
 
 // KDF_HMAC_SHA2 key derivation: https://tools.ietf.org/html/rfc8009#section-3
